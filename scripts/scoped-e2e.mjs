@@ -62,7 +62,12 @@ check(
   `mode=${s1.mode} count=${s1.personas.length}`,
 )
 check('人物清单带 summary（浮层要用）', s1.personas.every((p) => typeof p.summary === 'string'))
-check('临时工作区里能看到两个生成人物', s1.personas.length === 2, `count=${s1.personas.length}`)
+const listedIds = new Set(s1.personas.map((p) => p.id))
+check(
+  '临时工作区里能看到两个生成人物',
+  listedIds.has('alpha-perspective') && listedIds.has('beta-perspective'),
+  `count=${s1.personas.length}`,
+)
 
 const setSession = await service.setScoped({
   scope: 'session',

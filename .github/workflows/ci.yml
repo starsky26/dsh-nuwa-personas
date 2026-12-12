@@ -22,7 +22,7 @@ jobs:
       - name: 语法检查
         run: npm run check
 
-      - name: 单元与契约测试（43 个用例）
+      - name: 单元与契约测试（45 个用例）
         run: npm test
 
       - name: 冒烟（假 ctx 跑真实目录）

@@ -1,5 +1,7 @@
 # dsh-nuwa-personas · 女娲人物库
 
+[![CI](https://github.com/starsky26/dsh-nuwa-personas/actions/workflows/ci.yml/badge.svg)](https://github.com/starsky26/dsh-nuwa-personas/actions/workflows/ci.yml)
+
 一个 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）插件：**把人物装进一个能换人、能管理、能推荐的库。**
 
 - **换人**：输入框上方一行，点名字 → 选人 → **下一句话就换人**，不用改配置、不用重启。
@@ -260,7 +262,7 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 
 ```powershell
 node test/run.mjs               # 43 个用例：画像提炼 / 名字解析 / 推荐引擎 / 注册表 / 扫描 / 工具输出 / 三档范围 / 浏览器端渲染
-node test/smoke.mjs             # 假 ctx 跑一遍真实目录：三个工具的全部分支 + 系统提示词 + 路由
+node test/smoke.mjs             # 假 ctx 跑一遍：临时目录现造「自带 + 生成」人物，三个工具全部分支 + 系统提示词 + 路由
 node scripts/scoped-e2e.mjs     # 三档优先级 + 终止符 + 清档回落 + 缺 sessionId 拒绝 + 提示词注入
 node scripts/live-check.mjs     # 面板场景（无会话 cwd）：靠 workspace.json 也要看见工作区人物
 node scripts/output-check.mjs   # 宿主「无损 JSON」校验：undefined / NaN / 序列化往返

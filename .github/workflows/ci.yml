@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: 语法检查
+        run: npm run check
+
+      - name: 单元与契约测试（43 个用例）
+        run: npm test
+
+      - name: 冒烟（假 ctx 跑真实目录）
+        run: npm run smoke
+
+      - name: 三档范围 e2e
+        run: npm run e2e
+
+      - name: 面板场景（无会话 cwd）
+        run: npm run live-check
+
+      - name: 工具输出无损 JSON
+        run: npm run output-check
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 打包清单
+        run: npm pack --dry-run

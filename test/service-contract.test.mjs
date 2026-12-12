@@ -225,6 +225,169 @@ test('import 的 file 参数能读导出文件（不再 JSON.parse 一个对象�
   }
 })
 
+async function callRouteRaw(routes, routePath, body, options = {}) {
+  const route = routes.find((item) => item.path === routePath || item.path.endsWith(routePath))
+  assert.ok(route, `路由 ${routePath} 没有注册`)
+  const response = fakeResponse()
+  await route.handler(fakeRequest({ url: routePath, body, ...options }), response)
+  return response
+}
+
+test('POST 只收 application/json：text/plain 被 415 拒绝（CSRF 第一道）', async () => {
+  const app = setup()
+  try {
+    const response = await callRouteRaw(
+      app.routes,
+      '/active',
+      { id: 'test-advisor' },
+      { headers: { 'content-type': 'text/plain' } },
+    )
+    assert.equal(response.status, 415)
+    assert.match(response.json().error, /application\/json/)
+  } finally {
+    app.restore()
+  }
+})
+
+test('跨站 Origin 被 403 拒绝，同源/回环 Origin 放行', async () => {
+  const app = setup()
+  try {
+    await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '测试顾问' })
+
+    const evil = await callRouteRaw(app.routes, '/active', { id: 'test-advisor' }, { headers: { origin: 'https://evil.example' } })
+    assert.equal(evil.status, 403)
+    assert.match(evil.json().error, /跨站|Origin/)
+
+    const sameOrigin = await callRouteRaw(
+      app.routes,
+      '/active',
+      { id: 'test-advisor' },
+      { headers: { origin: 'http://127.0.0.1:4321' } },
+    )
+    assert.equal(sameOrigin.status, 200, sameOrigin.text)
+
+    const loopback = await callRouteRaw(
+      app.routes,
+      '/active',
+      { id: 'test-advisor' },
+      { headers: { origin: 'http://localhost:5173' } },
+    )
+    assert.equal(loopback.status, 200, loopback.text)
+  } finally {
+    app.restore()
+  }
+})
+
+test('export 的 writeTo 收敛在 DSH 数据目录/工作区内，越界被拒绝', async () => {
+  const app = setup()
+  try {
+    await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '测试顾问' })
+    const outside = app.service.exportAll({ writeTo: path.join(os.tmpdir(), `nuwa-outside-${Date.now()}.json`) })
+    assert.equal(outside.ok, false)
+    assert.match(outside.error, /只允许/)
+
+    const insidePath = path.join(app.service.status().exportsDir, 'ok.json')
+    const inside = app.service.exportAll({ writeTo: insidePath })
+    assert.equal(inside.ok, true, inside.error)
+    assert.ok(fs.existsSync(insidePath))
+
+    const wrongExt = app.service.exportAll({ writeTo: path.join(app.home, 'exports', 'ok.txt') })
+    assert.equal(wrongExt.ok, false)
+    assert.match(wrongExt.error, /\.json/)
+  } finally {
+    app.restore()
+  }
+})
+
+test('import 只接受 .json 导出包', async () => {
+  const app = setup()
+  try {
+    const txt = path.join(app.home, 'not-a-package.txt')
+    fs.writeFileSync(txt, '{}', 'utf8')
+    const result = await app.manage.execute({ action: 'import', file: txt })
+    assert.equal(result.ok, false)
+    assert.match(result.error, /\.json/)
+  } finally {
+    app.restore()
+  }
+})
+
+test('import 带 skill.text 时写入 imported-skills/SKILL.md，人物直接可用', async () => {
+  const app = setup()
+  try {
+    const skillText = [
+      '---',
+      'name: carried-skill',
+      'description: 用携带正文的测试视角看问题。',
+      '---',
+      '',
+      '# 携带正文的测试人物',
+      '',
+      '## 心智模型',
+      '',
+      '先看约束，再看激励，最后给可验证的下一步。',
+    ].join('\n')
+    const payload = {
+      schema: 'dsh-nuwa-personas/export@1',
+      personas: [
+        {
+          id: 'carried-skill',
+          kind: 'generated',
+          profile: {
+            displayName: '携带正文',
+            summary: '用测试视角看问题',
+            tags: ['测试'],
+            scenarios: ['做测试'],
+            traits: ['先看约束'],
+            priority: 50,
+          },
+          revision: 1,
+          source: { path: path.join(os.tmpdir(), 'does-not-exist', 'SKILL.md') },
+          skill: { text: skillText },
+        },
+      ],
+    }
+    const result = app.service.importAll({ payload })
+    assert.equal(result.ok, true, result.error)
+    assert.ok(result.written.includes('carried-skill'), JSON.stringify(result.written))
+    const file = path.join(app.home, 'storages', 'dsh-nuwa-personas', 'imported-skills', 'carried-skill', 'SKILL.md')
+    assert.ok(fs.existsSync(file), '应该把正文写到 imported-skills')
+    assert.match(fs.readFileSync(file, 'utf8'), /先看约束/)
+
+    const detail = app.service.detail('carried-skill')
+    assert.equal(detail.ok, true, detail.error)
+    assert.equal(detail.persona.available, true)
+    assert.equal(detail.persona.status, 'ok')
+  } finally {
+    app.restore()
+  }
+})
+
+test('import 只有画像没有正文时生成降级 SKILL.md，不让人物静默消失', async () => {
+  const app = setup()
+  try {
+    const result = app.service.importAll({
+      payload: {
+        personas: [
+          {
+            id: 'no-skill-text',
+            profile: { displayName: '没带正文', summary: '只有画像', tags: ['测试'], priority: 50 },
+            revision: 1,
+            source: { path: path.join(os.tmpdir(), 'missing-skill-text', 'SKILL.md') },
+          },
+        ],
+      },
+    })
+    assert.equal(result.ok, true, result.error)
+    assert.ok(result.warnings?.some((line) => line.includes('降级正文')), JSON.stringify(result.warnings))
+    const detail = app.service.detail('no-skill-text')
+    assert.equal(detail.ok, true, detail.error)
+    assert.equal(detail.persona.available, true)
+  } finally {
+    app.restore()
+  }
+})
+
 test('注册表写盘失败时 save 返回 ok:false（不再假成功）', async () => {
   const app = setup()
   try {

@@ -118,8 +118,12 @@ node <DSH 安装目录>/resources/runtime/primary-runtime/dependencies/pnpm/bin/
   没有草稿 → 提示「先写一句这次要回答的问题」。
 - **手动兜底**：浮层底部「不知道用谁？」仍可贴一段问题手动推荐。
 
-推荐结果里 `matched` 是判断依据：`true` 才是真命中，`false` 表示走了兜底（best 只是按优先级挑的，不要当成推荐），
-`forced` 是用户手动指定。`note` 会把「分差小 / 跨领域 / 踩边界」说成人话，回答前先读它。
+推荐结果里 `matched` 是判断依据：`true` 才是真命中；`false` 且 `ok:true` 表示只有弱命中（best 仅供参考）；
+全部关键词都没命中时直接返回 `ok:false`，不再按优先级硬推一个人。`forced` 是用户手动指定。
+`note` 会把「分差小 / 跨领域 / 踩边界 / 单人候选」说成人话，回答前先读它。
+
+置信度不是「优先级」：`priority` 只在同分排序时做 tie-break，不参与匹配分；
+而且只有出现第二个达到匹配线的候选时才会给高置信度，单人候选封顶 `0.55`。
 
 ## 三档范围（优先级从高到低）
 
@@ -160,8 +164,8 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 
 ```jsonc
 {
-  "mode": "auto",          // auto=打分 / fallback=没命中按优先级兜底 / forced=手动指定
-  "matched": true,          // 是否真命中（fallback 时为 false）
+  "mode": "auto",          // auto=打分 / fallback=弱命中 / forced=手动指定
+  "matched": true,          // 是否真命中（fallback 时为 false；全部 0 命中时整个响应 ok:false）
   "best": {
     "id": "charlie-munger-perspective",
     "confidence": 0.62, "confidenceLabel": "中",
@@ -173,6 +177,14 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
   "note": "注意：问题碰到了该人物的边界说明，回答时要主动交底。",
   "noneReason": "暂时人物库中没有符合的人物推荐"   // 仅 matched=false 时出现
 }
+```
+
+全部 0 命中时不再有 `best`，直接返回：
+
+```jsonc
+{ "ok": false, "mode": "fallback", "matched": false,
+  "noneReason": "暂时人物库中没有符合的人物推荐",
+  "error": "暂时人物库中没有符合的人物推荐", "available": 2 }
 ```
 
 ## 人物从哪里来
@@ -212,10 +224,16 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 
 - `registry.json`：画像、当前人物、操作日志（最近 200 条）；
 - `backups/`：每次写入前的历史副本（保留 5 份）；
-- `exports/`：面板导出的文件。
+- `exports/`：面板导出的文件；
+- `imported-skills/<id>/SKILL.md`：导入包的正文落盘处（导出包没带正文时生成降级正文）。
 
-关键点：**插件只写注册表，从不改你的 `SKILL.md`**。删除默认是「从库里删除画像」，`purge: true` 才彻底移除画像记录；
+关键点：**插件不改你已有的 `SKILL.md`**。它只写注册表；导入时，如果导出包带正文就新写到 `imported-skills/`，
+不覆盖原文件，也不改工作区里的 SKILL.md。删除默认是「从库里删除画像」，`purge: true` 才彻底移除画像记录；
 两种都不动文件。每个人物有单调递增的 `revision`；导入时若本地 `revision` 更高则跳过并说明原因。
+
+导入的可用性：带 `skill.text` 的人物写入后可立即选用；只有画像的会生成带「降级正文」标记的 SKILL.md，
+并在 `warnings` 里提示补写，避免「导入成功但人物静默消失」。`import` 的 `file` 只接受 `.json`，
+`export` 的 `writeTo` 只允许落在插件自己的 `exports/` 目录或配置的工作区内。
 
 ## 配置项
 
@@ -254,9 +272,12 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 | POST | `/active` | 切换当前人物 |
 | POST | `/archive` | `{ id, archived: true/false }` |
 | POST | `/delete` | `{ id, purge?: true }` |
-| GET | `/export?ids=a,b` | 导出 |
-| POST | `/import` | 导入 payload |
+| GET | `/export?ids=a,b` | 导出（`writeTo` 只能写 `exports/` 或工作区） |
+| POST | `/import` | 导入 payload 或 `.json` 导出包 |
 | POST | `/refresh` | 清缓存重新扫描 |
+
+所有 `POST` 接口要求 `Content-Type: application/json`，并校验 `Origin`（同源或本机回环）；
+浏览器跨站表单伪造的写请求会被 `403` 拒绝。
 
 面板（`lib/client.js`）与宿主（`lib/index.js`）的字段约定由 `test/panel-contract.test.mjs` 锁住：改任一边的字段名，先改测试。
 

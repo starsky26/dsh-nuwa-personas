@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { detectBrokenSkill, readKnownWorkspaces, readNuwaExamples, scanRoot } from '../lib/scan.js'
+import { detectBrokenSkill, readBundledLibrary, readKnownWorkspaces, readNuwaExamples, scanRoot } from '../lib/scan.js'
 
 const GOOD = `---
 name: demo-perspective
@@ -101,4 +101,25 @@ test('scanRoot 跳过不像人物的目录，保留人物指纹', () => {
   assert.equal(docs[0].kind, 'generated')
   assert.ok(docs[0].personaScore >= 3)
   assert.ok(docs[0].fingerprint.length === 64)
+})
+
+test('插件内置的默认人物库：8 个人物全部可读、全部 ok', () => {
+  const docs = readBundledLibrary()
+  const ids = docs.map((doc) => doc.id).sort()
+  assert.deepEqual(ids, [
+    'charlie-munger-perspective',
+    'dafeiyu-perspective',
+    'elon-musk-perspective',
+    'luo-xiang-perspective',
+    'naval-perspective',
+    'richard-feynman-perspective',
+    'steve-jobs-perspective',
+    'zhangxuefeng-perspective',
+  ])
+  for (const doc of docs) {
+    assert.equal(doc.state, 'ok', `${doc.id} 应该是 ok：${doc.reason ?? ''}`)
+    assert.equal(doc.kind, 'bundled')
+    assert.ok(doc.body.length > 200, `${doc.id} 正文应该足够长`)
+    assert.ok(doc.frontmatter.description.length > 0, `${doc.id} 需要 description`)
+  }
 })

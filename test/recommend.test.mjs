@@ -134,3 +134,17 @@ test('领域聚焦：同等问题下，标签更贴题的人物压过「通才�
   assert.ok(a.hits.some((hit) => hit.field === 'focus'), JSON.stringify(a.hits))
   assert.ok(a.score > b.score, `聚焦人物应更高：${a.score} vs ${b.score}`)
 })
+
+// matched 是给浮动选人浮层用的硬信号：命中才算推荐，兜底一律说「没有符合的人物」。
+test('matched：真命中为 true，兜底为 false，手动指定为 true', () => {
+  const hit = recommendPersona(view, { question: '这笔投资该长期持有吗？' })
+  assert.equal(hit.matched, true)
+
+  const miss = recommendPersona(view, { question: '今天晚饭吃点什么' })
+  assert.equal(miss.mode, 'fallback')
+  assert.equal(miss.matched, false)
+  assert.equal(miss.noneReason, '暂时人物库中没有符合的人物推荐')
+
+  const forced = recommendPersona(view, { question: '随便什么', force: 'tim-perspective' })
+  assert.equal(forced.matched, true)
+})

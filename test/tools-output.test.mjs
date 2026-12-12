@@ -109,8 +109,10 @@ test('工具输出永远是无损 JSON（有生成人物 + 只有损坏自带人
     const list = await call('nuwa_personas', { action: 'list' })
     const generated = list.personas.find((item) => item.kind === 'generated')
     assert.ok(generated, '临时工作区里应该有生成人物')
-    const bundled = list.personas.find((item) => item.kind === 'bundled')
-    assert.equal(bundled?.status, 'corrupt', '坏掉的自带人物应该如实标 corrupt')
+    // 自带人物 = 插件内置默认库 + 女娲 examples：内置库是健康的，坏掉的只有 examples 里那一个。
+    assert.ok(list.personas.some((item) => item.kind === 'bundled' && item.id === 'dafeiyu-perspective'), '内置默认人物库应该包含大肥鱼')
+    const broken = list.personas.find((item) => item.kind === 'bundled' && item.id === 'broken')
+    assert.equal(broken?.status, 'corrupt', '坏掉的自带人物应该如实标 corrupt')
     await call('nuwa_personas', { action: 'detail', id: generated.id })
     await call('nuwa_personas', { action: 'guide' })
     await call('nuwa_persona_recommend', { question: '长期持有的生意要不要卖' })

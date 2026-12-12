@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { WORKSPACE_LIMIT, normalizeState, STATE_VERSION } from '../lib/registry.js'
+import { normalizeState, STATE_VERSION } from '../lib/registry.js'
 import { withFileLock, tryWithFileLockSync } from '../lib/util.js'
 import { clearScanCache, scanCacheStats, scanRoot } from '../lib/scan.js'
 import { DEFAULT_CONFIG, createService } from '../lib/index.js'
@@ -31,28 +31,29 @@ function cleanup(dir) {
   }
 }
 
-test('注册表：v1 → v2 记录迁移来源，字段保持兼容', () => {
+test('注册表：v1 → v3 记录迁移来源，字段保持兼容', () => {
   const state = normalizeState({ version: 1, entries: {}, log: [] })
   assert.equal(state.version, STATE_VERSION)
   assert.equal(state.migratedFrom, 1)
-  // 已经是 v2 的注册表不会重复标记
-  const fresh = normalizeState({ version: 2, entries: {} })
+  // 已经是 v3 的注册表不会重复标记
+  const fresh = normalizeState({ version: 3, entries: {} })
   assert.equal(fresh.migratedFrom, undefined)
 })
 
-test('注册表：工作区档超过上限时只保留最近使用的 N 条', () => {
-  const map = {}
-  for (let i = 0; i < WORKSPACE_LIMIT + 5; i += 1) {
-    map[`W:\\workspace-${String(i).padStart(3, '0')}`] = {
-      id: 'buffett-perspective',
-      at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
-    }
-  }
-  const state = normalizeState({ version: 2, settings: { workspacePersonas: map } })
-  const keys = Object.keys(state.settings.workspacePersonas)
-  assert.equal(keys.length, WORKSPACE_LIMIT)
-  assert.equal(keys.includes('W:\\workspace-104'), true, '最新的 cwd 应该保留')
-  assert.equal(keys.includes('W:\\workspace-000'), false, '最旧的 cwd 应该被裁掉')
+test('注册表：v2 的三档残留（active / workspacePersonas）在升级时被丢弃并留痕', () => {
+  // 旧注册表里这两个字段带的是「别的会话 / 别的目录」的选择。
+  // 新语义是「每个会话自己选」，把旧值搬过来就会造成「新会话里已经有人演」的假象——
+  // 所以只能丢掉，但必须记下来，面板要能解释「你的旧选择没跟过来」。
+  const state = normalizeState({
+    version: 2,
+    entries: {},
+    active: { id: 'buffett-perspective', at: '2026-01-01T00:00:00.000Z' },
+    settings: { workspacePersonas: { 'D:/proj-a': { id: 'feynman' } } },
+  })
+  assert.equal(state.version, 3)
+  assert.equal(state.active, undefined)
+  assert.equal(state.settings.workspacePersonas, undefined)
+  assert.deepEqual(state.migrationDropped.sort(), ['active', 'workspacePersonas'])
 })
 
 test('文件锁：两个写任务串行，且结束后不残留 .lock', async () => {

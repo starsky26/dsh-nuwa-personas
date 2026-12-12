@@ -100,7 +100,6 @@ test('浮层：打开状态能渲染出标题、终止符与全部人物', () =>
 
   exports.pickerStore.set({
     open: true,
-    scope: 'session',
     sessionId: 's1',
     cwd: 'D:\\proj',
     value: { personas, effective: { id: 'buffett-perspective', name: '沃伦·巴菲特' }, mode: 'session' },
@@ -109,7 +108,7 @@ test('浮层：打开状态能渲染出标题、终止符与全部人物', () =>
   const tree = exports.PersonaPickerOverlay()
   const text = textOf(tree)
   assert.match(text, /这一轮用谁回答？/)
-  assert.match(text, /生效范围：会话/)
+  assert.match(text, /人设只在本会话生效/)
   assert.match(text, /此会话不启用人设/)
   assert.match(text, /沃伦·巴菲特/)
   assert.match(text, /Andrej Karpathy/)
@@ -132,6 +131,15 @@ test('小条：加载中先给「读取中」而不是空白', () => {
   const { exports } = loadClient()
   const tree = exports.PersonaDock({ sessionId: 's1' })
   assert.match(textOf(tree), /人物：读取中/)
+})
+
+test('小条：三档选择器已移除（源码守卫，防以后加回来）', () => {
+  const { exports } = loadClient()
+  const src = readFileSync(path.join(root, 'lib/client.js'), 'utf8')
+  assert.ok(!src.includes('/mutate'), 'client 不应再调 POST /mutate：只有 POST /session')
+  assert.ok(!src.includes('SCOPE_LABELS'), '三档标签常量应已删除')
+  assert.ok(!src.includes('scopeGroup'), '三档按钮组样式应已删除')
+  assert.equal(exports.SCOPE_LABELS, undefined)
 })
 
 test('起始页 chip：拿不到数据时不渲染（不影响新会话页）', () => {

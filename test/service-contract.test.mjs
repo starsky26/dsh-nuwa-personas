@@ -238,8 +238,8 @@ test('POST 只收 application/json：text/plain 被 415 拒绝（CSRF 第一道�
   try {
     const response = await callRouteRaw(
       app.routes,
-      '/active',
-      { id: 'test-advisor' },
+      '/session',
+      { id: 'test-advisor', sessionId: 's-http' },
       { headers: { 'content-type': 'text/plain' } },
     )
     assert.equal(response.status, 415)
@@ -254,22 +254,22 @@ test('跨站 Origin 被 403 拒绝，同源/回环 Origin 放行', async () => {
   try {
     await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '测试顾问' })
 
-    const evil = await callRouteRaw(app.routes, '/active', { id: 'test-advisor' }, { headers: { origin: 'https://evil.example' } })
+    const evil = await callRouteRaw(app.routes, '/session', { id: 'test-advisor', sessionId: 's-http' }, { headers: { origin: 'https://evil.example' } })
     assert.equal(evil.status, 403)
     assert.match(evil.json().error, /跨站|Origin/)
 
     const sameOrigin = await callRouteRaw(
       app.routes,
-      '/active',
-      { id: 'test-advisor' },
+      '/session',
+      { id: 'test-advisor', sessionId: 's-http' },
       { headers: { origin: 'http://127.0.0.1:4321' } },
     )
     assert.equal(sameOrigin.status, 200, sameOrigin.text)
 
     const loopback = await callRouteRaw(
       app.routes,
-      '/active',
-      { id: 'test-advisor' },
+      '/session',
+      { id: 'test-advisor', sessionId: 's-http' },
       { headers: { origin: 'http://localhost:5173' } },
     )
     assert.equal(loopback.status, 200, loopback.text)
@@ -388,10 +388,10 @@ test('import 只有画像没有正文时生成降级 SKILL.md，不让人物静�
   }
 })
 
-test('会话档写盘：重建 service 后同一 sessionId 仍然生效，clear 能清掉', async () => {
+test('会话档写盘：重建 service 后同一 sessionId 仍然生效，换会话就是没设置', async () => {
   const app = setup()
   try {
-    const chosen = await app.service.setScoped({ scope: 'session', id: 'test-advisor', sessionId: 's-persist', reason: '测试持久化' })
+    const chosen = await app.service.setSession({ id: 'test-advisor', sessionId: 's-persist', reason: '测试持久化' })
     assert.equal(chosen.ok, true, chosen.error)
 
     // 模拟 DSH 重启：数据目录不变，只重建 service。
@@ -401,10 +401,37 @@ test('会话档写盘：重建 service 后同一 sessionId 仍然生效，clear 
     assert.equal(status.effective?.id, 'test-advisor')
     assert.equal(status.mode, 'session')
 
-    const cleared = restarted.setScoped({ scope: 'session', sessionId: 's-persist', clear: true })
+    // 新会话必须是「没设置」：不许从别的会话继承，这正是「以为生效、实际没生效」的反面。
+    const other = restarted.statusFor({ sessionId: 's-brand-new' })
+    assert.equal(other.effective, null)
+    assert.equal(other.mode, 'none')
+    assert.equal(other.sessionId, 's-brand-new')
+
+    const cleared = restarted.clearSession({ sessionId: 's-persist' })
     assert.equal(cleared.ok, true, cleared.error)
     const after = restarted.statusFor({ sessionId: 's-persist' })
     assert.equal(after.effective, null)
+    assert.equal(after.mode, 'none', 'clear 就是回到「没设置」，和「明确关掉」不是一回事')
+  } finally {
+    app.restore()
+  }
+})
+
+test('拿不到 sessionId 的入口必须报错，不能静默当成成功', async () => {
+  const app = setup()
+  try {
+    const set = await app.service.setSession({ id: 'test-advisor' })
+    assert.equal(set.ok, false)
+    assert.match(String(set.error), /会话|sessionId/)
+
+    const clear = app.service.clearSession({})
+    assert.equal(clear.ok, false)
+    assert.match(String(clear.error), /会话|sessionId/)
+
+    // 状态查询不能报错（它是只读的），但必须把 noSession 说出来，让界面能提示。
+    const status = app.service.statusFor({})
+    assert.equal(status.noSession, true)
+    assert.equal(status.mode, 'no-session')
   } finally {
     app.restore()
   }

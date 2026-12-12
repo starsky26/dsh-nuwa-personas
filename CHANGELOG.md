@@ -1,6 +1,41 @@
 # 更新记录
 
-## 未发布
+## 1.4.0
+
+**只剩一档：会话**
+
+- 删掉「全局 / 工作区 / 会话」三档选择。人物只写在当前会话（`session-personas.json`），
+  换会话就是没人设——不再存在「我设了全局、结果被会话档盖住」这类看不见的优先级。
+- 注册表升到 schema v3：`active`（全局档）与 `settings.workspacePersonas`（工作区档）在迁移时被丢弃，
+  丢弃项记进 `migrationDropped`，不静默消失。
+- 新会话默认没有人设；**推荐卡片显示在原来三档选择的位置**，空会话打第一个字就出现，单击即选用。
+
+**不生效就报错**
+
+- 所有拿不到 `sessionId` 的入口一律明确报错：起始页 chip 显示「发出第一条消息后才能选」，
+  HTTP 缺 `sessionId` 返回 `ok:false`，`status` 缺 `sessionId` 返回 `noSession: true` / `mode: 'no-session'`。
+- 写入未知 id、写盘失败、清档缺 `sessionId`，全部返回可读错误；写盘失败会把内存改动回滚，避免「界面选上了、重启又没了」。
+- `nuwa_persona_manage` 的 `switch` 改为写当前会话，从工具调用的 context 取 `sessionId`，取不到直接报错；
+  `recommend` 的 `apply: true` 同理（请求体带 `sessionId`，或从界面发起）。
+
+**接口**
+
+- 删除 `POST /mutate` 与 `POST /active`，新增 `POST /session`：`{ id, sessionId }` 写会话，
+  `id: null` = 不启用人设，`{ clear: true, sessionId }` = 恢复成没设置。
+- `GET /status` 不再需要 `cwd`。
+
+**移除**
+
+- 设置页「设为当前人物」与推荐卡片的「用这个人」按钮：它们在没有会话上下文的面板里无法生效，
+  改成说明文字，指向输入框上方的小条。
+
+**文档与脚本**
+
+- README 重写：定位、30 秒上手、安装、用法、单档语义、它不做什么、接口表、FAQ；版本流水账移回本文件。
+- `scripts/scoped-e2e.mjs` → `scripts/session-e2e.mjs`（旧路径保留转发）；`npm run e2e` 指向新脚本。
+- 测试 68 例全绿。
+
+## 1.3.0
 
 **聊天框推荐与会话保持（1.3.0）**
 

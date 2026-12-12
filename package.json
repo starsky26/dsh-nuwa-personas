@@ -1,15 +1,15 @@
 {
   "name": "dsh-nuwa-personas",
-  "version": "1.3.0",
-  "description": "DSH（DeepSeek Harness）插件：女娲人物库。默认不预设人设，输入即按你的问题推荐人物并说明理由；聊天框上方推荐卡片单击即选用，会话内一直保持该人物视角；设置页与侧栏状态同步。内置大肥鱼、马斯克、乔布斯、芒格、费曼、张雪峰、纳瓦尔、罗翔 8 个默认人物，可选接入 huashu-nuwa 自动收纳新造人物。",
+  "version": "1.4.0",
+  "description": "DSH（DeepSeek Harness）插件：女娲人物库。新会话默认没有人设，输入问题后在你原来的位置给出推荐卡片，单击即选用，只对当前会话生效；拿不到会话 id 或写入失败会明确报错，不做「看着生效了」的静默处理。内置大肥鱼、马斯克、乔布斯、芒格、费曼、张雪峰、纳瓦尔、罗翔 8 个默认人物，可选接入 huashu-nuwa 自动收纳新造人物。",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
-    "./scope": "./lib/scope.js",
     "./package.json": "./package.json",
-    "./icon": "./assets/icon.svg"
+    "./icon": "./assets/icon.svg",
+    "./scope": "./lib/scope.js"
   },
   "files": [
     "lib",
@@ -26,7 +26,7 @@
     "check": "node --check lib/index.js && node --check lib/client.js && node --check lib/scope.js && node --check lib/http.js && node --check lib/recommend.js && node --check lib/registry.js && node --check lib/scan.js && node --check lib/util.js && node --check lib/frontmatter.js && node --check lib/guide.js && node --check lib/view.js && node --check lib/profile.js && node --check lib/lexicon.js && node --check test/storage.test.mjs",
     "live-check": "node scripts/live-check.mjs",
     "output-check": "node scripts/output-check.mjs",
-    "e2e": "node scripts/scoped-e2e.mjs"
+    "e2e": "node scripts/session-e2e.mjs"
   },
   "keywords": [
     "deepseek-harness",

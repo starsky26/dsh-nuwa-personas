@@ -16,7 +16,6 @@ import {
   purgePersona,
   restorePersona,
   saveState,
-  setActivePersona,
   upsertPersona,
 } from '../lib/registry.js'
 
@@ -58,7 +57,7 @@ test('新建 -> 修订 -> 归档 -> 恢复 -> 删除，每一步都留痕', () =
   }
 })
 
-test('自带人物只读：改不了、删不掉，但可以被选中', () => {
+test('自带人物只读：改不了、也删不掉', () => {
   const state = defaultState()
   const blocked = upsertPersona(state, { id: 'feynman', summary: '想偷偷改' }, { bundledIds: BUNDLED })
   assert.equal(blocked.ok, false)
@@ -68,11 +67,6 @@ test('自带人物只读：改不了、删不掉，但可以被选中', () => {
   state.entries.feynman = { id: 'feynman', kind: 'bundled', profile: { displayName: '费曼' } }
   assert.equal(purgePersona(state, 'feynman').ok, false)
   assert.equal(archivePersona(state, 'feynman').ok, false)
-
-  const switched = setActivePersona(state, 'feynman', '问物理学习', { knownIds: BUNDLED })
-  assert.equal(switched.ok, true)
-  assert.equal(state.active.id, 'feynman')
-  assert.equal(setActivePersona(state, 'nobody').ok, false)
 })
 
 test('导出可回灌到空注册表，且不导出自带人物', () => {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-nuwa-personas",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "DSH（DeepSeek Harness）插件：女娲人物库。输入框上方一行换人，选完立刻按那个人物的视角回答；统一管理女娲自带与你生成的人物，提供画像、按问题推荐与「何时该用谁」的路由指导。可独立使用，装了 huashu-nuwa 后新造的人物会自动出现在库里。",
   "type": "module",
   "main": "lib/index.js",

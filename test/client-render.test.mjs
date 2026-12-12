@@ -139,7 +139,7 @@ test('起始页 chip：拿不到数据时不渲染（不影响新会话页）', 
   assert.equal(exports.PersonaHeroChip({ sessionId: 's1' }), null)
 })
 
-test('apply：四个席位都注册，且 name/id/order 齐全', () => {
+test('apply：六个席位都注册，且 name/id/order 齐全', () => {
   const { exports } = loadClient()
   const registered = []
   const injected = []
@@ -156,15 +156,30 @@ test('apply：四个席位都注册，且 name/id/order 齐全', () => {
     },
   }
   exports.apply(ctx)
-  assert.deepEqual(injected, ['settings.section', 'conversation.composer.dock', 'shell.overlay', 'conversation.hero.options'])
+  assert.deepEqual(injected, [
+    'sidebar.panellist',
+    'main',
+    'settings.section',
+    'conversation.composer.dock',
+    'shell.overlay',
+    'conversation.hero.options',
+  ])
   const entries = registered.map((item) => item.entry)
   for (const entry of entries) {
     assert.equal(typeof entry.name, 'string')
-    assert.equal(typeof entry.id, 'string')
-    assert.equal(typeof entry.order, 'number')
+    // 侧栏入口带 id + order；主区域那一页只认 key
+    assert.ok(typeof entry.id === 'string' || typeof entry.key === 'string')
+    if (typeof entry.id === 'string') assert.equal(typeof entry.order, 'number')
   }
+  // 侧栏入口：点了要能打开主区域那一页，所以 id 与 main 的 key 必须对得上
+  const sidebar = entries[0]
+  assert.equal(sidebar.name, 'sidebar.panellist')
+  assert.equal(sidebar.label(), '人物库')
+  const main = entries[1]
+  assert.equal(main.name, 'main')
+  assert.equal(main.key, sidebar.id)
   // 设置页小节要带 label，否则导航里是空标题
-  const section = entries[0]
+  const section = entries[2]
   assert.equal(section.name, 'settings.section')
   assert.equal(section.label(), '女娲人物库')
 })
@@ -191,5 +206,5 @@ test('apply：某个插槽不存在时其它席位仍然注册（老宿主也要
   } finally {
     console.warn = warn
   }
-  assert.deepEqual(injected, ['settings.section', 'conversation.composer.dock', 'shell.overlay'])
+  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'settings.section', 'conversation.composer.dock', 'shell.overlay'])
 })

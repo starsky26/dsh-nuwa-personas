@@ -1,0 +1,67 @@
+{
+  "name": "dsh-nuwa-personas",
+  "version": "1.1.0",
+  "description": "DSH（DeepSeek Harness）插件：女娲人物库。输入框上方一行换人，选完立刻按那个人物的视角回答；统一管理女娲自带与你生成的人物，提供画像、按问题推荐与「何时该用谁」的路由指导。可独立使用，装了 huashu-nuwa 后新造的人物会自动出现在库里。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./scope": "./lib/scope.js",
+    "./package.json": "./package.json",
+    "./icon": "./assets/icon.svg"
+  },
+  "files": [
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "README.md",
+    "GUIDE.md"
+  ],
+  "scripts": {
+    "test": "node test/run.mjs",
+    "smoke": "node test/smoke.mjs",
+    "check": "node --check lib/index.js && node --check lib/client.js && node --check lib/scope.js",
+    "live-check": "node scripts/live-check.mjs",
+    "output-check": "node scripts/output-check.mjs",
+    "e2e": "node scripts/scoped-e2e.mjs"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "huashu-nuwa",
+    "nuwa",
+    "persona",
+    "skill"
+  ],
+  "license": "MIT",
+  "author": "starsky26 <caishaojin@126.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/starsky26/dsh-nuwa-personas.git"
+  },
+  "homepage": "https://github.com/starsky26/dsh-nuwa-personas#readme",
+  "bugs": {
+    "url": "https://github.com/starsky26/dsh-nuwa-personas/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ],
+      "platform": "web"
+    },
+    "engines": {
+      "dsh": ">=0.2.0-rc.1"
+    }
+  },
+  "icon": "./assets/icon.svg"
+}

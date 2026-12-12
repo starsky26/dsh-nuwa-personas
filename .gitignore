@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 本地人物数据：女娲在你这个工作区里生成的人物，属于你的数据，不进仓库
+skills/
+skills.rar
+.local/
+
+# 临时/日志
+*.log
+*.tmp
+coverage/
+.DS_Store
+Thumbs.db

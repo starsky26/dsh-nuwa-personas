@@ -1,0 +1,20 @@
+# 女娲人物库 bundle patch
+# 把「女娲人物库」作为一个插件节点插进 profile 的插件树。
+# 行名从 profile 自己的 node_modules 解析（安装本包后即可）。
+#
+# 配置项（全部可选，详见 README「配置项」）：
+#   enabled: true          总开关；false 时不注入提示词、不注册工具与面板接口
+#   extraRoots: []         额外的人物目录（每个目录下是 <人物id>/SKILL.md）
+#   cwds: []               额外的工作区目录（每个会拼 .dsh/skills）
+#   includeBundled: true   是否把 huashu-nuwa 的 examples 纳入库
+#   discoverWorkspaces: true  是否读 <DSH_HOME>/storages/workspace.json 发现工作区
+#   discoverCwd: true      是否把宿主进程 cwd 也当成工作区扫描
+#   order: 24              系统提示词片段的顺序
+#   activeOrder: 23        「当前人物」硬指令小节的顺序（默认压在目录小节前面）
+#   injectBody: compact    选中人物时注入多少：compact（画像摘要）/ full（SKILL.md 正文）/ none（只说谁）
+#   injectBodyChars: 8000  full 档正文最多截断到多少字符
+- insert:
+    - id: nuwa-personas
+      name: dsh-nuwa-personas
+      config:
+        enabled: true

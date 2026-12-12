@@ -347,7 +347,7 @@ test('import 带 skill.text 时写入 imported-skills/SKILL.md，人物直接可
         },
       ],
     }
-    const result = app.service.importAll({ payload })
+    const result = await app.service.importAll({ payload })
     assert.equal(result.ok, true, result.error)
     assert.ok(result.written.includes('carried-skill'), JSON.stringify(result.written))
     const file = path.join(app.home, 'storages', 'dsh-nuwa-personas', 'imported-skills', 'carried-skill', 'SKILL.md')
@@ -366,7 +366,7 @@ test('import 带 skill.text 时写入 imported-skills/SKILL.md，人物直接可
 test('import 只有画像没有正文时生成降级 SKILL.md，不让人物静默消失', async () => {
   const app = setup()
   try {
-    const result = app.service.importAll({
+    const result = await app.service.importAll({
       payload: {
         personas: [
           {

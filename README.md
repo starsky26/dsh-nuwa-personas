@@ -31,6 +31,17 @@
 
 完整变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
+## 未发布更新（下一版）
+
+- **推荐不再「兜底硬凑」**：低于匹配线返回 `ok:false` + `matched:false`，客户端第一行明确说「暂时人物库中没有符合的人物推荐」；匹配阈值按「原始问题 + 主题上下文」计算，重新匹配时不会被上下文越拉越松。
+- **置信度可解释**：区分「命中强度」和「与第二名的差距」，只有出现第二个达到匹配线的候选才会给高置信度，单人候选封顶 `0.55`。
+- **import/export 闭环**：导出包带 `SKILL.md` 正文；导入支持 `file` 参数与 `.json` 文件；只有画像没有正文时生成降级 `SKILL.md`，人物不会静默消失。
+- **save 是局部更新**：只改传入字段，不再清空其余画像；面板新建人物走 `allowCreate`，自动落一份 `imported-skills/SKILL.md`。
+- **写入有跨进程文件锁**（`registry.json.lock`），注册表升到 schema v2、记录迁移来源；工作区档最多保留最近 100 条，不再无限膨胀。
+- **扫描有缓存**：同一 `SKILL.md` 在 mtime/size 不变时复用正文，刷新会清缓存；大人物库面板打开更快。
+- **面板体验**：搜索 250ms 防抖 + 取消过期请求；新增「新建人物」表单；列表/分区/浮层补了键盘与 ARIA 支持。
+- **CI 覆盖 Windows**（Node 22/24 Ubuntu + Node 22 Windows），新增 7 个存储层用例（迁移/上限/锁/缓存/落盘）。
+
 ## 默认人物一览
 
 | 人物 | 什么时候找他 | 标签 | 别拿他干什么 |
@@ -105,6 +116,8 @@ node <DSH 安装目录>/resources/runtime/primary-runtime/dependencies/pnpm/bin/
 2. **新会话起始页的 chip**（`conversation.hero.options`）：跟「工作目录」并排，选完落到**会话档**。
 3. **浮层**（`shell.overlay`）：搜索（名字/标签/场景）、`↑↓` 选、`Enter` 确认、`Esc` 关闭；
    第一行是**按当前输入自动推荐**的推荐区，列表第一项永远是「不启用人设」，底部还有「不知道用谁？」手动推荐。
+4. **新建人物**：浮层工具栏的「新建人物」可以直接填 id / 显示名 / 画像，保存后自动生成
+   `imported-skills/<id>/SKILL.md` 并进入列表，不需要先去女娲造一个文件。
 
 ## 自动推荐（默认对话没有人设）
 
@@ -284,7 +297,7 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 ## 测试
 
 ```powershell
-node test/run.mjs               # 45 个用例：画像提炼 / 名字解析 / 推荐引擎 / 注册表 / 扫描 / 工具输出 / 三档范围 / 浏览器端渲染
+node test/run.mjs               # 68 个用例：画像提炼 / 名字解析 / 推荐引擎 / 注册表 / 扫描 / 文件锁 / 工具输出 / 三档范围 / 浏览器端渲染 / 服务契约
 node test/smoke.mjs             # 假 ctx 跑一遍：临时目录现造「自带 + 生成」人物，三个工具全部分支 + 系统提示词 + 路由
 node scripts/scoped-e2e.mjs     # 三档优先级 + 终止符 + 清档回落 + 缺 sessionId 拒绝 + 提示词注入
 node scripts/live-check.mjs     # 面板场景（无会话 cwd）：靠 workspace.json 也要看见工作区人物

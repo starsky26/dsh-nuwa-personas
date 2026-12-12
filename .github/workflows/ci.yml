@@ -7,11 +7,17 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        include:
+          - os: ubuntu-latest
+            node: 22
+          - os: ubuntu-latest
+            node: 24
+          - os: windows-latest
+            node: 22
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +28,7 @@ jobs:
       - name: 语法检查
         run: npm run check
 
-      - name: 单元与契约测试（45 个用例）
+      - name: 单元与契约测试（68 个用例）
         run: npm test
 
       - name: 冒烟（假 ctx 跑真实目录）

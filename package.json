@@ -23,7 +23,7 @@
   "scripts": {
     "test": "node test/run.mjs",
     "smoke": "node test/smoke.mjs",
-    "check": "node --check lib/index.js && node --check lib/client.js && node --check lib/scope.js && node --check lib/http.js && node --check lib/recommend.js && node --check lib/registry.js && node --check lib/scan.js && node --check lib/util.js && node --check lib/frontmatter.js && node --check lib/guide.js && node --check lib/view.js && node --check lib/profile.js && node --check lib/lexicon.js",
+    "check": "node --check lib/index.js && node --check lib/client.js && node --check lib/scope.js && node --check lib/http.js && node --check lib/recommend.js && node --check lib/registry.js && node --check lib/scan.js && node --check lib/util.js && node --check lib/frontmatter.js && node --check lib/guide.js && node --check lib/view.js && node --check lib/profile.js && node --check lib/lexicon.js && node --check test/storage.test.mjs",
     "live-check": "node scripts/live-check.mjs",
     "output-check": "node scripts/output-check.mjs",
     "e2e": "node scripts/scoped-e2e.mjs"

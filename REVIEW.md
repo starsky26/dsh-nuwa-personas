@@ -258,3 +258,35 @@
 - `npm run smoke`：通过（3 个工具、14 条路由、内置 8 人物可读）
 - 手工探针复核：无关问题 `ok:false`；单候选 0.55；priority 不再改变得分；`text/plain` 415、跨站 403、路径越界拒绝
 - 未提交 commit；第 2 批与第 1 批改动合计仍在工作区，可用 `git diff` 审阅。
+
+---
+
+## 附：第 3 批执行记录
+
+**起点**：第 1、2 批已分别提交为 `55e3c97`、`ad42bea`；本批基于 `ad42bea`，新增 tag `backup/pre-batch3-20261212` 作为回退基线。
+
+**已实施**
+| 条目 | 改动 | 文件 |
+| --- | --- | --- |
+| P3-存储锁 | 注册表写入加跨进程文件锁 `registry.json.lock`（O_EXCL、陈旧锁清理、5s 超时、可读错误；目录不存在时先建父目录）；`mutate` 全面 async；自动画像回写用非阻塞锁，冲突时跳过并留待下次刷新 | `lib/util.js`、`lib/index.js` |
+| P3-schema | `STATE_VERSION=2`，记录 `migratedFrom`；工作区档按 cwd 去重、按最近使用排序、最多保留 100 条 | `lib/registry.js` |
+| P3-扫描缓存 | `readSkillText` 按 mtime+size 缓存正文（上限 256），`refresh` 清缓存；示例/内置库/扫描统一走缓存 | `lib/scan.js`、`lib/index.js` |
+| P4-防抖 | 面板搜索 250ms 防抖，请求带 `AbortController`，丢弃过期响应，卸载时中止 | `lib/client.js` |
+| P4-新建 | 浮层工具栏「新建人物」；`save.allowCreate` 允许没有 SKILL.md 时创建，自动写 `imported-skills/<id>/SKILL.md` 并在响应里返回 `created` | `lib/client.js`、`lib/index.js` |
+| P4-a11y | 列表 `role=listbox/option`、行内 `Enter/Space` 选择、分区 `role=tablist/tab`、浮层与搜索补 `aria-*` | `lib/client.js` |
+| 测试 | 新增 `test/storage.test.mjs` 7 例（schema 迁移、工作区上限、锁串行、陈旧锁/超时、非阻塞 busy、扫描缓存失效、面板新建落盘） | `test/` |
+| CI | 矩阵加 Windows（Node 22）；测试文案更新为 68；`check` 脚本补 storage 测试语法检查 | `.github/workflows/ci.yml`、`package.json` |
+| 文档 | README 增加「未发布更新（下一版）」与「新建人物」用法，测试数更新为 68；新增 `SECURITY.md`；CHANGELOG 增加未发布条目 | `README.md`、`SECURITY.md`、`CHANGELOG.md` |
+
+**语义确认**
+- `save` 不带 `allowCreate` 时仍拒绝凭空新建；带 `allowCreate` 才允许“画像先行、正文自动生成”，自带人物仍只读。
+- 锁冲突不会让读取失败：读路径仍可继续，只是这轮自动回写跳过。
+- 扫描缓存以 mtime+size 为键，手改 SKILL.md 会立即失效，不需要重启。
+
+**验证**
+- `npm test`：68 个用例全部通过（45 → 51 → 61 → 68）
+- `npm run check` / `smoke` / `e2e` / `live-check` / `output-check`：全部通过
+- 从 `git archive HEAD` 的干净树重跑：68 个用例全部通过，证明测试不依赖工作区残留文件
+- v1 注册表升级探针：画像、全局/工作区档、会话档保留，写入后 `version=2`、`migratedFrom=1`、锁文件清理
+- 稳定性：整套测试连续跑 10 次 0 失败；先前「锁串行」用例曾按进入顺序断言而偶发失败，已改为只断言互斥 + 集合相等
+- 未提交 commit；本批改动在 `ad42bea` 之上，可 `git diff` 审阅。

@@ -161,6 +161,7 @@ test('apply：六个席位都注册，且 name/id/order 齐全', () => {
     'main',
     'settings.section',
     'conversation.composer.dock',
+    'conversation.input.overlay',
     'shell.overlay',
     'conversation.hero.options',
   ])
@@ -182,6 +183,12 @@ test('apply：六个席位都注册，且 name/id/order 齐全', () => {
   const section = entries[2]
   assert.equal(section.name, 'settings.section')
   assert.equal(section.label(), '女娲人物库')
+})
+
+test('聊天推荐浮层：无会话时不渲染（返回 null），有导出给宿主注册', () => {
+  const { exports } = loadClient()
+  assert.equal(typeof exports.PersonaRecommendOverlay, 'function')
+  assert.equal(exports.PersonaRecommendOverlay({}), null)
 })
 
 test('apply：某个插槽不存在时其它席位仍然注册（老宿主也要能用）', () => {
@@ -206,5 +213,5 @@ test('apply：某个插槽不存在时其它席位仍然注册（老宿主也要
   } finally {
     console.warn = warn
   }
-  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'settings.section', 'conversation.composer.dock', 'shell.overlay'])
+  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'settings.section', 'conversation.composer.dock', 'conversation.input.overlay', 'shell.overlay'])
 })

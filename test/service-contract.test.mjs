@@ -388,6 +388,28 @@ test('import 只有画像没有正文时生成降级 SKILL.md，不让人物静�
   }
 })
 
+test('会话档写盘：重建 service 后同一 sessionId 仍然生效，clear 能清掉', async () => {
+  const app = setup()
+  try {
+    const chosen = await app.service.setScoped({ scope: 'session', id: 'test-advisor', sessionId: 's-persist', reason: '测试持久化' })
+    assert.equal(chosen.ok, true, chosen.error)
+
+    // 模拟 DSH 重启：数据目录不变，只重建 service。
+    const cfg = normalizeConfig({ cwds: [app.workspace], discoverCwd: false, discoverWorkspaces: false })
+    const restarted = createService({ ctx: {}, cfg, logger: { warn() {}, info() {}, error() {} } })
+    const status = restarted.statusFor({ sessionId: 's-persist' })
+    assert.equal(status.effective?.id, 'test-advisor')
+    assert.equal(status.mode, 'session')
+
+    const cleared = restarted.setScoped({ scope: 'session', sessionId: 's-persist', clear: true })
+    assert.equal(cleared.ok, true, cleared.error)
+    const after = restarted.statusFor({ sessionId: 's-persist' })
+    assert.equal(after.effective, null)
+  } finally {
+    app.restore()
+  }
+})
+
 test('注册表写盘失败时 save 返回 ok:false（不再假成功）', async () => {
   const app = setup()
   try {

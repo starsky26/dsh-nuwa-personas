@@ -223,3 +223,99 @@ test('apply：某个插槽不存在时其它席位仍然注册（老宿主也要
   }
   assert.deepEqual(injected, ['sidebar.panellist', 'main', 'settings.section', 'conversation.composer.dock', 'conversation.input.overlay', 'shell.overlay'])
 })
+
+// ---------------------------------------------------------------- 自动推荐预算
+
+test('推荐预算：第一次没选人，第二次仍自动推荐；两次都没选就停', () => {
+  const { exports } = loadClient()
+  const budget = exports.recommendBudget
+  assert.equal(exports.AUTO_RECOMMEND_LIMIT, 2)
+  const sid = 'session-budget-1'
+  assert.equal(budget.allow(sid), true, '新会话应该能主动推荐')
+
+  // 第一条消息：发出时还没选人
+  budget.observePhase(sid, 'plain')
+  budget.observePhase(sid, 'sending')
+  assert.equal(budget.allow(sid), true, '第一次没选人后，第二条消息仍应自动推荐')
+
+  // 第二条消息：依旧没选人
+  budget.observePhase(sid, 'plain')
+  budget.observePhase(sid, 'sending')
+  assert.equal(budget.allow(sid), false, '连续两次没选人后，本会话不再主动推荐')
+  assert.equal(budget.allow('session-budget-other'), true, '预算按会话隔离，别的会话不受影响')
+})
+
+test('推荐预算：同一条消息被小条和浮层同时观察，只计一次', () => {
+  const { exports } = loadClient()
+  const budget = exports.recommendBudget
+  const sid = 'session-budget-dedupe'
+  budget.observePhase(sid, 'sending')
+  budget.observePhase(sid, 'sending') // 第二个入口看到的是同一次发送
+  assert.equal(budget.read(sid), 1, '同一次发送不能记两次')
+  budget.observePhase(sid, 'plain')
+  budget.observePhase(sid, 'sending')
+  assert.equal(budget.read(sid), 2)
+  assert.equal(budget.allow(sid), false)
+})
+
+
+test('推荐预算：已经有人设或明确关闭人设时，发送消息不消耗预算', () => {
+  const { exports } = loadClient()
+  const budget = exports.recommendBudget
+  const sid = 'session-budget-persona'
+  budget.observePhase(sid, 'sending', { effective: true })
+  budget.observePhase(sid, 'plain')
+  budget.observePhase(sid, 'sending', { off: true })
+  assert.equal(budget.allow(sid), true)
+})
+
+test('推荐预算：选人后清零（手动换人不会把「不再推荐」带到新选择上）', () => {
+  const { exports } = loadClient()
+  const budget = exports.recommendBudget
+  const sid = 'session-budget-chosen'
+  budget.observePhase(sid, 'sending')
+  budget.observePhase(sid, 'plain')
+  budget.observePhase(sid, 'sending')
+  assert.equal(budget.allow(sid), false)
+  budget.markChosen(sid)
+  assert.equal(budget.allow(sid), true)
+})
+
+test('推荐预算：刷新页面后（模块重新加载）次数还在', () => {
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  }
+  try {
+    const first = loadClient()
+    const sid = 'session-budget-persist'
+    first.exports.recommendBudget.observePhase(sid, 'sending')
+    first.exports.recommendBudget.observePhase(sid, 'plain')
+    first.exports.recommendBudget.observePhase(sid, 'sending')
+
+    const second = loadClient() // 模拟刷新页面：新的模块实例
+    assert.equal(second.exports.recommendBudget.allow(sid), false, '刷新后不应该又弹两次推荐')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+// ---------------------------------------------------------------- 需求源码守卫
+
+test('推荐浮层：整块都是可选的候选（最合适 + 备选），不再只有「点击用 TA 回答」', () => {
+  const src = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
+  assert.ok(!src.includes('点击用 TA 回答'), '旧文案应已移除')
+  assert.ok(src.includes('这几位人物可能合适'), '标题应说明这里有多位候选')
+  assert.ok(src.includes('candidates.map'), '应把候选列表渲染成多个可点条目')
+  assert.ok(src.includes('rec.alternatives'), '浮层应带上备选人物')
+})
+
+test('小窗口：选完推荐人物后会实时刷新（订阅同步总线 + 重拉 /status）', () => {
+  const src = readFileSync(path.join(root, 'lib', 'client.js'), 'utf8')
+  assert.ok(src.includes('function subscribeSync('), '同步订阅应同时覆盖模块总线和 DOM 事件')
+  assert.ok(src.includes('subscribeSync(() => load())'), '小条和起始页 chip 都应订阅并重新加载')
+  assert.ok(src.includes('subscribeSync(refresh)'), '选择浮层打开期间应重新拉当前人物')
+  assert.ok(src.includes('dispatchEvent(new CustomEvent(SYNC_EVENT') || src.includes('new CustomEvent(SYNC_EVENT'), '同步事件应跨 bundle 实例广播')
+})

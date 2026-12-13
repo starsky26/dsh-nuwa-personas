@@ -1,6 +1,6 @@
 {
   "name": "dsh-nuwa-personas",
-  "version": "1.4.0",
+  "version": "1.5.1",
   "description": "DSH（DeepSeek Harness）插件：女娲人物库。新会话默认没有人设，输入问题后在你原来的位置给出推荐卡片，单击即选用，只对当前会话生效；拿不到会话 id 或写入失败会明确报错，不做「看着生效了」的静默处理。内置大肥鱼、马斯克、乔布斯、芒格、费曼、张雪峰、纳瓦尔、罗翔 8 个默认人物，可选接入 huashu-nuwa 自动收纳新造人物。",
   "type": "module",
   "main": "lib/index.js",

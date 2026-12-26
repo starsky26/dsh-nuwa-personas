@@ -319,3 +319,45 @@ test('小窗口：选完推荐人物后会实时刷新（订阅同步总线 + �
   assert.ok(src.includes('subscribeSync(refresh)'), '选择浮层打开期间应重新拉当前人物')
   assert.ok(src.includes('dispatchEvent(new CustomEvent(SYNC_EVENT') || src.includes('new CustomEvent(SYNC_EVENT'), '同步事件应跨 bundle 实例广播')
 })
+
+test('同步事件：同一订阅者不会因双通道被通知两次', () => {
+  const listeners = new Set()
+  const previous = {
+    addEventListener: globalThis.addEventListener,
+    removeEventListener: globalThis.removeEventListener,
+    dispatchEvent: globalThis.dispatchEvent,
+    CustomEvent: globalThis.CustomEvent,
+  }
+  globalThis.CustomEvent = class {
+    constructor(type, init) {
+      this.type = type
+      this.detail = init?.detail
+    }
+  }
+  globalThis.addEventListener = (type, fn) => {
+    if (type === 'dsh-nuwa-personas:sync') listeners.add(fn)
+  }
+  globalThis.removeEventListener = (type, fn) => listeners.delete(fn)
+  globalThis.dispatchEvent = (event) => {
+    for (const fn of [...listeners]) fn(event)
+    return true
+  }
+  try {
+    const { exports } = loadClient()
+    let calls = 0
+    const off = exports.subscribeSync(() => {
+      calls += 1
+    })
+    exports.librarySync.emit({ type: 'persona', id: 'x' })
+    assert.equal(calls, 1, '模块总线 + DOM 事件只该命中一次')
+    // 另一个 bundle 副本的 DOM 事件用不同 origin，仍应到达。
+    globalThis.dispatchEvent(new globalThis.CustomEvent('dsh-nuwa-personas:sync', { detail: { origin: 'another-bundle' } }))
+    assert.equal(calls, 2, '跨副本的 DOM 事件应能补上')
+    off()
+  } finally {
+    globalThis.addEventListener = previous.addEventListener
+    globalThis.removeEventListener = previous.removeEventListener
+    globalThis.dispatchEvent = previous.dispatchEvent
+    globalThis.CustomEvent = previous.CustomEvent
+  }
+})

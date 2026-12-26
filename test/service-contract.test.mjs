@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { apply, createService, normalizeConfig } from '../lib/index.js'
+import { isJsonContentType, isLoopbackRequest } from '../lib/http.js'
 import { frontmatterBasics, parseFrontmatter } from '../lib/frontmatter.js'
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -27,7 +28,7 @@ function writeSkill(root, id, { description = '用测试视角看问题：先看
   )
 }
 
-function setup() {
+function setup(configExtra = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'nuwa-contract-'))
   const home = path.join(base, 'home')
   const workspace = path.join(base, 'workspace')
@@ -60,7 +61,7 @@ function setup() {
     tools: { register: (tool) => (registered.push(tool), () => {}) },
   }
 
-  const cfg = normalizeConfig({ cwds: [workspace], discoverCwd: false, discoverWorkspaces: false })
+  const cfg = normalizeConfig({ cwds: [workspace], discoverCwd: false, discoverWorkspaces: false, ...configExtra })
   apply(ctx, cfg)
   const service = createService({ ctx, cfg, logger: ctx.logger })
 
@@ -69,6 +70,7 @@ function setup() {
   return {
     home,
     workspace,
+    ctx,
     manage,
     personas,
     service,
@@ -451,6 +453,174 @@ test('注册表写盘失败时 save 返回 ok:false（不再假成功）', async
     const saved = await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '写盘失败' })
     assert.equal(saved.ok, false)
     assert.match(String(saved.error), /写入失败|EPERM|EISDIR|EACCES|ENOTEMPTY|EEXIST/)
+  } finally {
+    app.restore()
+  }
+})
+
+test('已登记的生成人物文件损坏时状态是 corrupt，且「问题」筛选能找到它', async () => {
+  const app = setup()
+  try {
+    const saved = await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '测试顾问' })
+    assert.equal(saved.ok, true, saved.error)
+    const skillFile = path.join(app.workspace, 'skills', 'test-advisor', 'SKILL.md')
+    fs.writeFileSync(skillFile, '---\nname: test-advisor\n---\n短', 'utf8')
+    app.service.refresh()
+
+    const detail = app.service.detail('test-advisor')
+    assert.equal(detail.persona.status, 'corrupt')
+    assert.match(String(detail.persona.statusReason), /损坏|短|无法解析|不像/)
+    const list = app.service.list({ status: 'problem' })
+    assert.equal(list.ok, true)
+    assert.deepEqual(list.personas.map((item) => item.id), ['test-advisor'])
+  } finally {
+    app.restore()
+  }
+})
+
+test('HTTP /recommend 的 apply 只认请求体 sessionId，不借用最后一次工具调用会话', async () => {
+  const app = setup()
+  try {
+    app.ctx.agent = { session: { header: { id: 's-tool', cwd: app.workspace } } }
+    const result = await callRoute(app.routes, '/recommend', { question: '这笔投资该不该长期持有？', apply: true })
+    assert.equal(result.ok, false)
+    assert.match(String(result.error), /sessionId/)
+    const noSwitch = app.service.statusFor({ sessionId: 's-tool' })
+    assert.equal(noSwitch.effective, null)
+  } finally {
+    app.restore()
+  }
+})
+
+test('HTTP /import 的 file 只能读导出目录或工作区，工具入口保持原行为', async () => {
+  const app = setup()
+  try {
+    await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '测试顾问' })
+    const exported = await app.manage.execute({ action: 'export' })
+    const outside = path.join(app.home, 'outside-export.json')
+    fs.writeFileSync(outside, JSON.stringify(exported.payload), 'utf8')
+
+    const blocked = await callRoute(app.routes, '/import', { file: outside })
+    assert.equal(blocked.ok, false)
+    assert.match(String(blocked.error), /只允许/)
+    // 工具入口是用户明确给路径：仍然能读。
+    const viaTool = await app.manage.execute({ action: 'import', file: outside })
+    assert.equal(viaTool.ok, true, viaTool.error)
+  } finally {
+    app.restore()
+  }
+})
+
+test('自定义 basePath 时默认路径保留只读 /status 发现入口', async () => {
+  const app = setup({ basePath: '/custom-nuwa' })
+  try {
+    assert.ok(app.routes.some((route) => route.path === '/custom-nuwa/status'))
+    assert.ok(app.routes.some((route) => route.path === '/dsh-nuwa-personas/status'))
+    assert.ok(!app.routes.some((route) => route.path === '/dsh-nuwa-personas/import'))
+    const route = app.routes.find((item) => item.path === '/dsh-nuwa-personas/status')
+    const response = fakeResponse()
+    await route.handler(fakeRequest({ method: 'GET', url: route.path, headers: { host: '127.0.0.1:4321' } }), response)
+    assert.equal(response.status, 200, response.text)
+    const status = response.json().value
+    assert.equal(status.ok, true)
+    assert.equal(status.basePath, '/custom-nuwa')
+  } finally {
+    app.restore()
+  }
+})
+
+test('Origin/Host 校验认 IPv6 字面量，Content-Type 只认 application/json', () => {
+  const ipv6 = { socket: { remoteAddress: '::1' }, headers: { host: '[::1]:4321' } }
+  assert.equal(isLoopbackRequest(ipv6), true)
+  const lookalike = { socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'localhost.evil.com' } }
+  assert.equal(isLoopbackRequest(lookalike), false)
+  assert.equal(isJsonContentType({ headers: { 'content-type': 'application/json; charset=utf-8' } }), true)
+  assert.equal(isJsonContentType({ headers: { 'content-type': 'application/json-patch+json' } }), false)
+})
+
+test('frontmatter 正文不残留关闭行的残片', () => {
+  const parsed = parseFrontmatter('---\nname: demo\ndescription: x\n---\n\n## 标题\n\n正文')
+  assert.equal(parsed.ok, true)
+  assert.equal(parsed.body, '## 标题\n\n正文')
+  const crlf = parseFrontmatter('---\r\nname: demo\r\n---\r\n正文')
+  assert.equal(crlf.body, '正文')
+})
+
+test('HTTP 的 GET 也限定回环访问', async () => {
+  const app = setup()
+  try {
+    const route = app.routes.find((item) => item.path === '/dsh-nuwa-personas/list')
+    const response = fakeResponse()
+    await route.handler(
+      fakeRequest({ method: 'GET', url: route.path, remote: '10.0.0.2', headers: { host: '10.0.0.2:4321' } }),
+      response,
+    )
+    assert.equal(response.status, 403, response.text)
+    assert.match(response.json().error, /回环/)
+  } finally {
+    app.restore()
+  }
+})
+
+test('注册表损坏时拒绝写入，不把原文件覆盖成空库', async () => {
+  const app = setup()
+  try {
+    const saved = await app.manage.execute({ action: 'save', id: 'test-advisor', displayName: '测试顾问' })
+    assert.equal(saved.ok, true, saved.error)
+    const registryFile = app.service.status().registryFile
+    fs.writeFileSync(registryFile, '{broken json', 'utf8')
+    const second = await app.manage.execute({
+      action: 'import',
+      payload: { personas: [{ id: 'another', revision: 1, profile: { displayName: '另一个人' } }] },
+    })
+    assert.equal(second.ok, false)
+    assert.match(String(second.error), /注册表损坏|注册表读取失败/)
+    assert.equal(fs.readFileSync(registryFile, 'utf8'), '{broken json')
+  } finally {
+    app.restore()
+  }
+})
+
+test('导入包里的 source.path 不会被当成正文来源（不能读包外本机文件）', async () => {
+  const app = setup()
+  try {
+    const target = path.join(app.workspace, 'secret.txt')
+    fs.writeFileSync(target, 'TOP SECRET 包外文件', 'utf8')
+    const payload = {
+      schema: 'dsh-nuwa-personas/export@1',
+      personas: [
+        {
+          id: 'untrusted-source',
+          revision: 1,
+          profile: { displayName: '不受信任来源' },
+          source: { path: target, root: 'workspace', pathKind: 'skill' },
+          skill: { text: '## 心智模型\n\n这是导出包自带的正文，长度足够通过最小校验，用来替换不可信的来源路径。' },
+        },
+      ],
+    }
+    const imported = await app.manage.execute({ action: 'import', payload })
+    assert.equal(imported.ok, true, imported.error)
+    const exported = await app.manage.execute({ action: 'export', ids: ['untrusted-source'] })
+    assert.equal(exported.ok, true, exported.error)
+    const persona = exported.payload.personas.find((item) => item.id === 'untrusted-source')
+    assert.ok(String(persona.source?.path ?? '').includes('imported-skills'))
+    assert.ok(!String(persona.skill?.text ?? '').includes('TOP SECRET'))
+  } finally {
+    app.restore()
+  }
+})
+
+test('HTTP 导入可以带超过 512KB 的正文（上限已放宽到 4MB）', async () => {
+  const app = setup()
+  try {
+    const text = `## 心智模型\n\n${'长正文。'.repeat(100 * 1024)}`
+    const result = await callRoute(app.routes, '/import', {
+      payload: {
+        schema: 'dsh-nuwa-personas/export@1',
+        personas: [{ id: 'big-import', revision: 1, profile: { displayName: '大包' }, skill: { text } }],
+      },
+    })
+    assert.equal(result.ok, true, result.error)
   } finally {
     app.restore()
   }

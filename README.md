@@ -170,7 +170,7 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 ```
 
 `switch` 写的是**当前会话**；工具从调用上下文里取 `sessionId`，取不到就直接报错，不会写到别处。
-`recommend` 带 `apply: true` 时同理——请求体里要带 `sessionId`，或者从界面发起（那里本来就有）。
+`recommend` 带 `apply: true` 时同理——请求体里必须带 `sessionId`；界面上的推荐只负责建议，不再代用户直接采纳。
 
 `nuwa_persona_recommend` 的结果字段固定，便于核对：
 
@@ -286,7 +286,7 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 所有 `POST` 接口要求 `Content-Type: application/json`，并校验 `Origin`（同源或本机回环）；
 浏览器跨站表单伪造的写请求会被 `403` 拒绝。
 
-面板（`lib/client.js`）与宿主（`lib/index.js`）的字段约定由 `test/panel-contract.test.mjs` 锁住：改任一边的字段名，先改测试。
+宿主（`lib/index.js`）与 HTTP 的契约由 `test/service-contract.test.mjs` 锁，面板（`lib/client.js`）渲染由 `test/client-render.test.mjs` 锁，推荐引擎由 `test/recommend.test.mjs` 锁：改任一边的接口，先改对应测试。
 
 ## 与 huashu-nuwa 的兼容性
 
@@ -300,7 +300,7 @@ nuwa_persona_manage    { "action": "switch", "id": "my-advisor", "reason": "用�
 ## 开发与测试
 
 ```powershell
-node test/run.mjs               # 79 个用例：画像提炼 / 名字解析 / 推荐引擎 / 注册表 / 扫描 / 文件锁 / 工具输出 / 会话档 / 浏览器端渲染 / 推荐节流 / 实时刷新 / 服务契约
+node test/run.mjs               # 90 个用例：画像提炼 / 名字解析 / 推荐引擎 / 注册表 / 扫描 / 文件锁 / 工具输出 / 会话档 / 浏览器端渲染 / 推荐节流 / 实时刷新 / 服务契约
 node test/smoke.mjs             # 假 ctx 跑一遍：临时目录现造「自带 + 生成」人物，三个工具全部分支 + 系统提示词 + 路由
 node scripts/live-check.mjs     # 面板场景（无会话 cwd）：靠 workspace.json 也要看见工作区人物
 node scripts/output-check.mjs   # 宿主「无损 JSON」校验：undefined / NaN / 序列化往返
